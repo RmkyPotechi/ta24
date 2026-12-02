@@ -8,6 +8,7 @@ from PIL import Image
 from streamlit_image_coordinates import streamlit_image_coordinates
 from tracker import track_video, draw_seeds, detect_candidates
 from analysis_tools import analyze_tracks, trajectory_components
+from overlay_tools import render_overlay_video
 
 st.set_page_config(page_title="TaniTrack | 生物行動解析", page_icon="🐌", layout="wide")
 st.title("🐌 TaniTrack")
@@ -98,6 +99,28 @@ if uploaded:
     if st.session_state.get("result") is not None:
         df = st.session_state.result
         st.success(f"追跡完了：{df['id'].nunique()}個体 / {len(df):,}行")
+        st.subheader("2. 動画に軌跡を重ねて表示")
+        st.write("個体ごとに色分けした軌跡を、動画の時間経過に合わせて描画するよ。")
+        ov1, ov2 = st.columns([2, 1])
+        trail_mode = ov1.selectbox("表示する軌跡の長さ", ["最初から最後まで", "直近5秒", "直近10秒"])
+        show_ids = ov2.checkbox("個体IDを表示", value=True)
+        if st.button("動画に軌跡を重ねて生成", type="primary"):
+            try:
+                fps_for_overlay = float(st.session_state.meta.get("fps", 30.0))
+                trail_frames = (0 if trail_mode == "最初から最後まで"
+                                else int(fps_for_overlay * (5 if trail_mode == "直近5秒" else 10)))
+                with st.spinner("軌跡を動画に描画中… 動画の長さによって時間がかかるよ。"):
+                    st.session_state.overlay_path = render_overlay_video(
+                        st.session_state.video_path, df, trail_frames, show_ids
+                    )
+                    st.session_state.overlay_mode = (trail_mode, show_ids)
+            except Exception as e:
+                st.exception(e)
+        if st.session_state.get("overlay_path") and os.path.exists(st.session_state.overlay_path):
+            st.video(st.session_state.overlay_path)
+            with open(st.session_state.overlay_path, "rb") as overlay_file:
+                st.download_button("軌跡付き動画をMP4で保存", overlay_file.read(),
+                                   "tani_track_overlay.mp4", "video/mp4")
         st.subheader("2. 軌跡の確認")
         import matplotlib.pyplot as plt
         fig, ax = plt.subplots(figsize=(10, 6))
