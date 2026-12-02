@@ -30,6 +30,7 @@ if uploaded:
     if st.session_state.get("video_name") != uploaded.name:
         st.session_state.seeds = []
         st.session_state.result = None
+        st.session_state.overlay_path = None
         st.session_state.video_name = uploaded.name
     with tempfile.NamedTemporaryFile(delete=False, suffix=suffix) as f:
         f.write(uploaded.getbuffer())
@@ -85,6 +86,7 @@ if uploaded:
     if st.session_state.seeds:
         st.dataframe(pd.DataFrame([{"個体ID": i+1, "開始X (px)": round(p[0],1), "開始Y (px)": round(p[1],1)} for i,p in enumerate(st.session_state.seeds)]), hide_index=True)
     if st.button("▶ 追跡を開始", type="primary", disabled=len(st.session_state.seeds)==0):
+        st.session_state.overlay_path = None
         bar = st.progress(0)
         with st.spinner("動画を解析中… 動画の長さ・解像度によって時間がかかるよ。"):
             try:
