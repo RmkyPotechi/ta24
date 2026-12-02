@@ -27,9 +27,9 @@ def enhance(gray: np.ndarray, clip_limit: float = 2.5, tile: int = 8) -> np.ndar
 
 
 def detect_candidates(gray: np.ndarray, min_area: int, max_area: int,
-                      block_size: int = 41, c_value: int = 5):
+                      clip_limit: float = 2.5, block_size: int = 41, c_value: int = 5):
     """Detect dark and bright blobs after local contrast normalization."""
-    enhanced = enhance(gray)
+    enhanced = enhance(gray, clip_limit=clip_limit)
     block_size = max(3, int(block_size) | 1)
     masks = [
         cv2.adaptiveThreshold(enhanced, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
@@ -101,7 +101,7 @@ def track_video(video_path: str, seeds: list[tuple[float, float]], frame_step: i
             continue
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         # Clip limit is applied consistently to the detection image.
-        candidates, _ = detect_candidates(gray, min_area, max_area)
+        candidates, _ = detect_candidates(gray, min_area, max_area, clip_limit=clip_limit)
         active = [t for t in tracks if t.active]
         assigned_tracks, assigned_candidates = set(), set()
         if active and candidates:
@@ -131,10 +131,15 @@ def track_video(video_path: str, seeds: list[tuple[float, float]], frame_step: i
                 if t.missed > max_missed:
                     t.active = False
         for t in tracks:
-            last = t.points[-1]
+            # Do not repeat a stale last-known position as a fresh detection.
+            if t.points and t.points[-1][0] == frame_index:
+                last = t.points[-1]
+                x_value, y_value, detected = last[1], last[2], last[3]
+            else:
+                x_value, y_value, detected = np.nan, np.nan, False
             rows.append({"frame": frame_index, "time_s": frame_index / fps,
-                         "id": t.track_id, "x_px": last[1], "y_px": last[2],
-                         "detected": last[3]})
+                         "id": t.track_id, "x_px": x_value, "y_px": y_value,
+                         "detected": detected})
         processed += 1
         if progress and total:
             progress(min(frame_index / total, 1.0))
