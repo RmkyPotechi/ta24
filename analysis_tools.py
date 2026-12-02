@@ -10,13 +10,17 @@ def analyze_tracks(df: pd.DataFrame, pixels_per_unit: float, unit: str,
     ex = np.array([np.cos(theta), np.sin(theta)])
     ey = np.array([-np.sin(theta), np.cos(theta)])
     results = []
+    frame_steps = np.diff(np.sort(df["frame"].unique()))
+    expected_step = int(np.median(frame_steps)) if len(frame_steps) else 1
     for track_id, group in df[df["detected"]].groupby("id"):
         points = group.sort_values("frame")[["x_px", "y_px"]].dropna().to_numpy(float)
         if len(points) < 2:
             continue
         delta = np.diff(points, axis=0)
         step_lengths = np.linalg.norm(delta, axis=1)
-        total_px = float(step_lengths.sum())
+        frames = group.sort_values("frame")["frame"].to_numpy()
+        valid_segments = np.diff(frames) == expected_step
+        total_px = float(step_lengths[valid_segments].sum())
         net = points[-1] - points[0]
         # Image y grows downward. Convert to Cartesian y-up before axis projection.
         cart_delta = np.array([net[0], -net[1]])
@@ -42,10 +46,15 @@ def trajectory_components(df: pd.DataFrame, pixels_per_unit: float,
     ex = np.array([np.cos(theta), np.sin(theta)])
     ey = np.array([-np.sin(theta), np.cos(theta)])
     rows = []
+    frame_steps = np.diff(np.sort(df["frame"].unique()))
+    expected_step = int(np.median(frame_steps)) if len(frame_steps) else 1
     for track_id, group in df[df["detected"]].groupby("id"):
         g = group.sort_values("frame")
         pts = g[["x_px", "y_px"]].to_numpy(float)
+        frames = g["frame"].to_numpy()
         for i in range(1, len(pts)):
+            if frames[i] - frames[i-1] != expected_step:
+                continue
             d = pts[i] - pts[i-1]
             cart = np.array([d[0], -d[1]]) / pixels_per_unit
             rows.append({"個体ID": int(track_id), "frame": int(g.iloc[i]["frame"]),
