@@ -45,4 +45,22 @@ def render_overlay_video(video_path: str, tracks: pd.DataFrame,
              else None)
             for row in g.itertuples()
         ]
-
+                visible = [
+                    (f, p) for f, p in points
+                    if f <= frame_index and
+                    (trail_length <= 0 or f >= frame_index - trail_length)
+                ]
+                # Missing detections remain as breaks; never bridge a gap.
+                for (f0, p0), (f1, p1) in zip(visible, visible[1:]):
+                    if p0 is not None and p1 is not None:
+                        cv2.line(frame, p0, p1, color, 2, cv2.LINE_AA)
+                current = next((p for f, p in reversed(points) if f == frame_index), None)
+                if current is not None:
+                    cv2.circle(frame, current, 7, color, -1, cv2.LINE_AA)
+                    cv2.circle(frame, current, 10, (255, 255, 255), 1, cv2.LINE_AA)
+                    if show_ids:
+                        label = f"ID {track_id}"
+                        x, y = current
+                        cv2.putText(frame, label, (x + 10, y - 10),
+                                    cv2.FONT_HERSHEY_SIMPLEX, 0.65, color, 2,
+                                    cv2.LINE_AA)
