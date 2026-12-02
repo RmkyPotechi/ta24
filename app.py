@@ -6,7 +6,7 @@ import pandas as pd
 import streamlit as st
 from PIL import Image
 from streamlit_image_coordinates import streamlit_image_coordinates
-from tracker import track_video, draw_seeds
+from tracker import track_video, draw_seeds, detect_candidates
 from analysis_tools import analyze_tracks, trajectory_components
 
 st.set_page_config(page_title="TaniTrack | 生物行動解析", page_icon="🐌", layout="wide")
@@ -46,7 +46,31 @@ if uploaded:
     display = cv2.resize(first, (int(w*scale), int(h*scale))) if scale < 1 else first.copy()
     st.info(f"動画: {w}×{h}px / {fps:.2f} fps / 約{frame_count/fps:.1f}秒")
     st.subheader("1. 追跡する個体を指定")
-    st.write("画像上の個体の中心をクリックしてね。クリックするたびに追跡対象が追加されるよ。")
+    st.write("手動で中心をクリックするか、自動検出候補から個体を選択できるよ。自動検出は候補提示なので、誤検出を選ばないように確認してね。")
+    auto_on = st.checkbox("自動検出候補を表示", value=False)
+    auto_candidates = []
+    if auto_on:
+        auto_candidates, _ = detect_candidates(cv2.cvtColor(first, cv2.COLOR_BGR2GRAY),
+                                                int(min_area), int(max_area),
+                                                clip_limit=float(clip_limit))
+        auto_candidates = sorted(auto_candidates, key=lambda d: d["area"], reverse=True)[:100]
+        auto_display = display.copy()
+        for i, d in enumerate(auto_candidates, 1):
+            px, py = int(d["x"]*scale), int(d["y"]*scale)
+            cv2.circle(auto_display, (px, py), 9, (255, 180, 0), 2)
+            cv2.putText(auto_display, str(i), (px+8, py-8), cv2.FONT_HERSHEY_SIMPLEX,
+                        0.45, (255, 180, 0), 1, cv2.LINE_AA)
+        st.image(cv2.cvtColor(auto_display, cv2.COLOR_BGR2RGB), caption="自動検出候補（番号付き）")
+        if auto_candidates:
+            selected = st.multiselect("追跡対象にする候補番号", list(range(1, len(auto_candidates)+1)))
+            if st.button("選択した自動検出候補を追加", disabled=len(selected)==0):
+                for idx in selected:
+                    d = auto_candidates[idx-1]
+                    st.session_state.seeds.append((d["x"], d["y"]))
+                st.rerun()
+        else:
+            st.warning("候補が見つからなかった。面積設定を調整するか、手動指定してね。")
+    st.write("または、画像上の個体の中心をクリックして手動指定。")
     shown = draw_seeds(display, [(x*scale, y*scale) for x, y in st.session_state.seeds])
     clicked = streamlit_image_coordinates(Image.fromarray(cv2.cvtColor(shown, cv2.COLOR_BGR2RGB)), key="seed_click")
     c1, c2 = st.columns(2)
