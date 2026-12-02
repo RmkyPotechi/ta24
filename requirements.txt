@@ -1,0 +1,8 @@
+streamlit>=1.40
+streamlit-image-coordinates>=0.2.1
+opencv-python-headless>=4.9
+numpy>=1.26
+pandas>=2.1
+scipy>=1.11
+matplotlib>=3.8
+Pillow>=10
