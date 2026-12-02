@@ -104,6 +104,7 @@ def track_video(video_path: str, seeds: list[tuple[float, float]], frame_step: i
         candidates, _ = detect_candidates(gray, min_area, max_area, clip_limit=clip_limit)
         active = [t for t in tracks if t.active]
         assigned_tracks, assigned_candidates = set(), set()
+        ambiguous_track_ids = set()
         if active and candidates:
             matrix = np.array([[_cost(t, c, max_distance) for c in candidates] for t in active])
             rr, cc = linear_sum_assignment(matrix)
@@ -113,9 +114,14 @@ def track_video(video_path: str, seeds: list[tuple[float, float]], frame_step: i
                     continue
                 row_sorted = np.sort(matrix[:, c])
                 if len(row_sorted) > 1 and row_sorted[1] - row_sorted[0] < 0.035:
+                    # Two identities compete for the same detection: retire both IDs
+                    # rather than risk assigning one animal to the other's track.
+                    contenders = np.argsort(matrix[:, c])[:2]
+                    ambiguous_track_ids.update(active[k].track_id for k in contenders)
                     continue
                 col_sorted = np.sort(matrix[r, :])
                 if len(col_sorted) > 1 and col_sorted[1] - col_sorted[0] < 0.025:
+                    ambiguous_track_ids.add(active[r].track_id)
                     continue
                 t, d = active[r], candidates[c]
                 t.x, t.y = d["x"], d["y"]
@@ -125,7 +131,13 @@ def track_video(video_path: str, seeds: list[tuple[float, float]], frame_step: i
                 assigned_tracks.add(t.track_id)
                 assigned_candidates.add(c)
         for t in active:
-            if t.track_id not in assigned_tracks:
+            if t.track_id in ambiguous_track_ids:
+                # Once identity becomes ambiguous, stop this track permanently.
+                # This is conservative but prevents silent ID swaps after crossings.
+                t.active = False
+                t.missed += 1
+                t.points.append((frame_index, np.nan, np.nan, False))
+            elif t.track_id not in assigned_tracks:
                 t.missed += 1
                 t.points.append((frame_index, np.nan, np.nan, False))
                 if t.missed > max_missed:
