@@ -72,7 +72,10 @@ def track_video_review(video_path: str, seeds: list[tuple[float, float]],
             break
         gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
         detections = detect_candidates(gray, min_area, max_area, clip_limit)
-        manual = {}\n        if frame_idx == 0:\n            manual.update({tid: point for tid, point in enumerate(seeds, 1)})\n        manual.update(corrections.get(frame_idx, {}))
+        manual = {}
+        if frame_idx == 0:
+            manual.update({tid: point for tid, point in enumerate(seeds, 1)})
+        manual.update(corrections.get(frame_idx, {}))
         manual_detection_indices = set()
         assigned = {}
 
